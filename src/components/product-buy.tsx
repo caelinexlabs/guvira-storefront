@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { checkDelivery, type DeliveryCheck } from "@/app/delivery/actions";
+import { submitEnquiry } from "@/app/enquiries/actions";
 import { COUNTRIES } from "@/lib/checkout/countries";
 import type { Finish, Product } from "@/lib/commerce/types";
 import { promiseIcon } from "@/lib/promise-icons";
@@ -170,6 +171,13 @@ export function BuyBox({ product }: { product: Product }) {
     country ?? COUNTRIES.find((c) => c.currency === currency)?.code ?? "IN";
   const [sticky, setSticky] = useState(false);
   const mainAdd = useRef<HTMLButtonElement>(null);
+  const [showEnquiry, setShowEnquiry] = useState(false);
+  const [enquiryPending, setEnquiryPending] = useState(false);
+  const [enquiryResult, setEnquiryResult] = useState<{
+    ok: boolean;
+    error?: string;
+    enquiryId?: string;
+  } | null>(null);
 
   // Find the selected variant for pricing & inventory
   const selectedVariant = useMemo(() => {
@@ -309,9 +317,40 @@ export function BuyBox({ product }: { product: Product }) {
         </fieldset>
       )}
       {isOutOfStock && (
-        <p className="stock-out" aria-live="polite">
-          Out of stock
-        </p>
+        <div className="out-of-stock" aria-live="polite">
+          <p className="stock-out">
+            This product is Out of stock, drop us a quick enquiry on this for a
+            special request
+          </p>
+          <button
+            type="button"
+            className="enquiry-toggle"
+            onClick={() => setShowEnquiry(true)}
+          >
+            Drop us a quick enquiry
+          </button>
+        </div>
+      )}
+
+      {showEnquiry && isOutOfStock && (
+        <EnquiryForm
+          product={product}
+          selectedSize={size}
+          selectedFinish={finish}
+          onSubmit={async (formData) => {
+            setEnquiryPending(true);
+            const result = await submitEnquiry(undefined, formData);
+            setEnquiryResult(result);
+            setEnquiryPending(false);
+            if (result.ok) {
+              setShowEnquiry(false);
+              setEnquiryResult(null);
+            }
+          }}
+          result={enquiryResult}
+          pending={enquiryPending}
+          onClose={() => setShowEnquiry(false)}
+        />
       )}
       <div className="cta">
         <PillButton
@@ -444,6 +483,159 @@ export function BuyBox({ product }: { product: Product }) {
         </div>
       )}
     </>
+  );
+}
+
+/** Enquiry form modal for out-of-stock products. */
+function EnquiryForm({
+  product,
+  selectedSize,
+  selectedFinish,
+  onSubmit,
+  result,
+  pending,
+  onClose,
+}: {
+  product: Product;
+  selectedSize?: string;
+  selectedFinish?: Finish;
+  onSubmit: (formData: FormData) => Promise<void>;
+  result: { ok: boolean; error?: string; enquiryId?: string } | null;
+  pending: boolean;
+  onClose: () => void;
+}) {
+  const [form, setForm] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    message: "",
+  });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const handleChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+  ) => {
+    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    if (errors[e.target.name]) {
+      setErrors((prev) => ({ ...prev, [e.target.name]: "" }));
+    }
+  };
+
+  const validate = () => {
+    const newErrors: Record<string, string> = {};
+    if (!form.name.trim()) newErrors.name = "Name is required";
+    if (!form.email.trim()) newErrors.email = "Email is required";
+    else if (!form.email.includes("@"))
+      newErrors.email = "Please enter a valid email";
+    if (form.phone && !/^\+?[0-9]{7,15}$/.test(form.phone)) {
+      newErrors.phone = "Please enter a valid phone number";
+    }
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validate()) return;
+
+    const formData = new FormData();
+    formData.set("productSlug", product.slug);
+    formData.set("productName", product.name);
+    if (selectedSize) formData.set("size", selectedSize);
+    if (selectedFinish) formData.set("finish", selectedFinish);
+    formData.set("name", form.name);
+    formData.set("email", form.email);
+    if (form.phone.trim()) formData.set("phone", form.phone.trim());
+    if (form.message.trim()) formData.set("message", form.message.trim());
+
+    await onSubmit(formData);
+  };
+
+  return (
+    <div
+      className="enquiry-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="enquiry-title"
+    >
+      <button type="button" className="enquiry-backdrop" onClick={onClose} />
+      <div className="enquiry-form">
+        <h2 id="enquiry-title">Enquiry about {product.name}</h2>
+        {selectedSize && selectedFinish && (
+          <p className="enquiry-variant">
+            Size: {selectedSize}, Finish: {FINISH_LABELS[selectedFinish]}
+          </p>
+        )}
+        {result?.ok && (
+          <p className="enquiry-success">
+            ✓ Enquiry sent! We&apos;ll get back to you shortly.
+          </p>
+        )}
+        {result && !result.ok && (
+          <p className="enquiry-error">{result.error}</p>
+        )}
+        <form onSubmit={handleSubmit}>
+          <div className="form-group">
+            <label htmlFor="enquiry-name">Name *</label>
+            <input
+              id="enquiry-name"
+              name="name"
+              type="text"
+              value={form.name}
+              onChange={handleChange}
+              disabled={pending}
+              className={errors.name ? "error" : undefined}
+            />
+            {errors.name && <span className="error-msg">{errors.name}</span>}
+          </div>
+          <div className="form-group">
+            <label htmlFor="enquiry-email">Email *</label>
+            <input
+              id="enquiry-email"
+              name="email"
+              type="email"
+              value={form.email}
+              onChange={handleChange}
+              disabled={pending}
+              className={errors.email ? "error" : undefined}
+            />
+            {errors.email && <span className="error-msg">{errors.email}</span>}
+          </div>
+          <div className="form-group">
+            <label htmlFor="enquiry-phone">Phone</label>
+            <input
+              id="enquiry-phone"
+              name="phone"
+              type="tel"
+              value={form.phone}
+              onChange={handleChange}
+              disabled={pending}
+              className={errors.phone ? "error" : undefined}
+            />
+            {errors.phone && <span className="error-msg">{errors.phone}</span>}
+          </div>
+          <div className="form-group">
+            <label htmlFor="enquiry-message">Message</label>
+            <textarea
+              id="enquiry-message"
+              name="message"
+              value={form.message}
+              onChange={handleChange}
+              disabled={pending}
+              rows={4}
+            />
+          </div>
+          <div className="enquiry-actions">
+            <button type="button" onClick={onClose} disabled={pending}>
+              Cancel
+            </button>
+            <button type="submit" disabled={pending}>
+              {pending ? "Sending..." : "Send enquiry"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }
 

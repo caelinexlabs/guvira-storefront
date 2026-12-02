@@ -7577,6 +7577,212 @@ summary {
   }
 }
 
+/* Out of stock message */
+.out-of-stock {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+  padding: var(--space-6);
+  background: var(--sand);
+  border-radius: var(--radius-md);
+}
+
+.stock-out {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.enquiry-toggle {
+  cursor: pointer;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--emerald);
+  background: transparent;
+  border: 1px solid var(--emerald);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-4);
+  transition:
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+
+.enquiry-toggle:hover,
+.enquiry-toggle:focus-visible {
+  background: var(--emerald);
+  color: var(--on-dark);
+}
+
+.enquiry-toggle:active {
+  transform: scale(0.97);
+}
+
+/* Enquiry modal */
+.enquiry-modal {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+}
+
+.enquiry-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(var(--ink-rgb) / 0.5);
+  backdrop-filter: blur(4px);
+  cursor: pointer;
+}
+
+.enquiry-form {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  padding: var(--space-6);
+  background: var(--card);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+.enquiry-form h2 {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-2xl);
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.enquiry-variant {
+  margin: 0 0 var(--space-5);
+  font-size: var(--text-sm);
+  color: var(--soft);
+}
+
+.enquiry-success {
+  margin: 0 0 var(--space-5);
+  padding: var(--space-4);
+  background: var(--note-wash);
+  border-radius: var(--radius-md);
+  font-size: var(--text-base);
+  color: var(--note-ink);
+  font-weight: 500;
+}
+
+.enquiry-error {
+  margin: 0 0 var(--space-5);
+  padding: var(--space-4);
+  background: var(--danger-wash);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  color: var(--danger-ink);
+  font-weight: 500;
+}
+
+.enquiry-form form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.form-group label {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.form-group input,
+.form-group textarea {
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  color: var(--ink);
+  font-size: var(--text-base);
+  transition:
+    border-color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease;
+}
+
+.form-group input:focus-visible,
+.form-group textarea:focus-visible {
+  outline: none;
+  border-color: var(--ink);
+  box-shadow: var(--ring);
+}
+
+.form-group input.error,
+.form-group textarea.error {
+  border-color: var(--danger);
+}
+
+.error-msg {
+  font-size: var(--text-xs);
+  color: var(--danger-ink);
+  font-weight: 500;
+}
+
+.enquiry-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.enquiry-actions button {
+  flex: 1;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  transition:
+    background-color var(--dur-fast) ease,
+    transform var(--dur-fast) ease;
+}
+
+.enquiry-actions button[type="button"] {
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+.enquiry-actions button[type="submit"] {
+  background: var(--emerald);
+  color: var(--on-dark);
+  border: 1px solid var(--emerald);
+}
+
+.enquiry-actions button[type="button"]:hover,
+.enquiry-actions button[type="button"]:focus-visible,
+.enquiry-actions button[type="submit"]:hover,
+.enquiry-actions button[type="submit"]:focus-visible {
+  opacity: 0.9;
+}
+
+.enquiry-actions button[type="button"]:active,
+.enquiry-actions button[type="submit"]:active {
+  transform: scale(0.97);
+}
+
+.enquiry-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+@media (max-width: 860px) {
+  .enquiry-form {
+    padding: var(--space-4);
+  }
+}
+
 .pdp-rating {
   display: inline-flex;
   align-items: center;
