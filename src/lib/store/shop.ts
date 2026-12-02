@@ -2,7 +2,12 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import type { Currency, Prices, ProductImage } from "@/lib/commerce/types";
+import type {
+  Currency,
+  Finish,
+  Prices,
+  ProductImage,
+} from "@/lib/commerce/types";
 
 // Bag, wishlist and currency live in the browser for now. When Caelinex has a
 // cart API this store becomes a thin cache over it.
@@ -15,6 +20,7 @@ export type BagLine = {
   image: ProductImage;
   prices: Prices;
   size?: string;
+  finish?: Finish;
   qty: number;
 };
 
@@ -55,7 +61,10 @@ export const useShop = create<ShopState>()(
       add: (item, qty = 1) =>
         set((s) => {
           const i = s.bag.findIndex(
-            (l) => l.id === item.id && l.size === item.size,
+            (l) =>
+              l.id === item.id &&
+              l.size === item.size &&
+              l.finish === item.finish,
           );
           if (i === -1) return { bag: [...s.bag, { ...item, qty }] };
           const bag = s.bag.slice();

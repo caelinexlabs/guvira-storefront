@@ -7,6 +7,10 @@ export type CartLine = {
   productId: string;
   name: string;
   variantName: string | null;
+  /** The finish of the variant (gold, rose-gold, rhodium). */
+  finish: string | null;
+  /** The size of the variant. */
+  size: string | null;
   imageUrl: string | null;
   quantity: number;
   unitPrice: number | null;
@@ -58,15 +62,17 @@ export const createCart = (): Promise<StorefrontResult<Created>> =>
 export const getCart = (token: string): Promise<StorefrontResult<Cart>> =>
   storefront<Cart>(path(token));
 
-/** Sets how many of a product are in the cart; 0 removes it. */
+/** Sets how many of a product variant are in the cart; 0 removes it. */
 export const putCartLine = (
   token: string,
   productId: string,
   quantity: number,
+  size?: string | null,
+  finish?: string | null,
 ): Promise<StorefrontResult<Cart>> =>
   storefront<Cart>(path(token, "/lines"), {
     method: "PUT",
-    body: JSON.stringify({ productId, quantity }),
+    body: JSON.stringify({ productId, quantity, size, finish }),
   });
 
 export type CheckoutBody = {

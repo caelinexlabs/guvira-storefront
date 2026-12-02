@@ -56,6 +56,36 @@ export type Facet = {
 
 export type PriceRange = { min: number; max: number; currency: Currency };
 
+/** PVD finish options for Guvira demi-fine jewelry. */
+export type Finish = "gold" | "rose-gold" | "rhodium";
+
+/** A single Size × Finish variant with its own price and inventory. */
+export type ProductVariant = {
+  /** Composite key: `${size}|${finish}` — used as cart line ID. */
+  id: string;
+  size: string;
+  finish: Finish;
+  prices: Prices;
+  /** False while the shop has no price for this variant. */
+  priced: boolean;
+  /** Available stock for this variant. */
+  inventory: number;
+  /** Images specific to this finish (fallback to product images). */
+  images?: ProductImage[];
+};
+
+/** Material specifications for demi-fine jewelry. */
+export type MaterialSpecs = {
+  baseMetal: "316L stainless steel";
+  finish: "18k PVD plating";
+  hypoallergenic: boolean;
+  waterproof: boolean;
+  sweatProof: boolean;
+  antiTarnish: boolean;
+  pvdThicknessMicrons?: number;
+  certifications?: string[];
+};
+
 export type Product = {
   /** The id a cart line is added by. */
   id: string;
@@ -75,5 +105,11 @@ export type Product = {
   priced: boolean;
   /** Ring sizes etc., once the shop sets up variants. */
   sizes?: string[];
+  /** Available finishes for this product. */
+  finishes?: Finish[];
+  /** Size × Finish variants with discrete pricing & inventory. */
+  variants?: ProductVariant[];
+  /** Material specifications (316L stainless steel, 18k PVD, hypoallergenic, etc.). */
+  materialSpecs?: MaterialSpecs;
   images: ProductImage[];
 };

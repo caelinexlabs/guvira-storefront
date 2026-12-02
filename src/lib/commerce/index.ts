@@ -6,10 +6,13 @@ import {
   CURRENCIES,
   type Currency,
   type Facet,
+  type Finish,
+  type MaterialSpecs,
   type PriceRange,
   type Prices,
   type Product,
   type ProductImage,
+  type ProductVariant,
   type ShopQuery,
 } from "./types";
 
@@ -38,6 +41,28 @@ type RawDetail = RawCard & {
   description: string | null;
   media: { url: string; alt?: string | null }[];
   specs: unknown[];
+  /** Size × Finish variants with discrete pricing & inventory. */
+  variants?: {
+    id: string;
+    size: string;
+    finish: string;
+    price: RawPrice;
+    available: number;
+    images?: { url: string; alt?: string | null }[];
+  }[];
+  /** Available finishes for this product. */
+  finishes?: string[];
+  /** Material specifications. */
+  materialSpecs?: {
+    baseMetal?: string;
+    finish?: string;
+    hypoallergenic?: boolean;
+    waterproof?: boolean;
+    sweatProof?: boolean;
+    antiTarnish?: boolean;
+    pvdThicknessMicrons?: number;
+    certifications?: string[];
+  };
 };
 type RawCategory = {
   slug: string;
@@ -78,6 +103,59 @@ function specLine(spec: unknown): string | undefined {
   return undefined;
 }
 
+/** Map a Caelinex finish string to our Finish type. */
+function mapFinish(f: string | undefined): Finish | undefined {
+  if (!f) return undefined;
+  const lower = f.toLowerCase();
+  if (lower === "gold" || lower === "yellow gold") return "gold";
+  if (lower === "rose gold" || lower === "rose-gold") return "rose-gold";
+  if (lower === "rhodium" || lower === "white gold" || lower === "silver")
+    return "rhodium";
+  return undefined;
+}
+
+/** Map raw variants to our ProductVariant type. */
+function mapVariants(raw: RawDetail["variants"]): ProductVariant[] | undefined {
+  if (!raw?.length) return undefined;
+  const mapped: ProductVariant[] = [];
+  for (const v of raw) {
+    const finish = mapFinish(v.finish);
+    if (!finish) continue;
+    const prices = pricesOf(v.price);
+    mapped.push({
+      id: `${v.size}|${finish}`,
+      size: v.size,
+      finish,
+      prices,
+      priced: Object.keys(prices).length > 0,
+      inventory: v.available ?? 0,
+      images: v.images?.map((img) => ({
+        src: img.url,
+        alt: img.alt || `${v.size} ${finish}`,
+      })),
+    });
+  }
+  return mapped.length ? mapped : undefined;
+}
+
+/** Map material specs from Caelinex. */
+function mapMaterialSpecs(
+  raw: RawDetail["materialSpecs"],
+): MaterialSpecs | undefined {
+  if (!raw) return undefined;
+  return {
+    baseMetal:
+      (raw.baseMetal as "316L stainless steel") ?? "316L stainless steel",
+    finish: (raw.finish as "18k PVD plating") ?? "18k PVD plating",
+    hypoallergenic: raw.hypoallergenic ?? true,
+    waterproof: raw.waterproof ?? true,
+    sweatProof: raw.sweatProof ?? true,
+    antiTarnish: raw.antiTarnish ?? true,
+    pvdThicknessMicrons: raw.pvdThicknessMicrons,
+    certifications: raw.certifications,
+  };
+}
+
 function toProduct(c: RawCard, d?: RawDetail): Product {
   const gallery = (d?.media ?? []).map((m) => ({
     src: m.url,
@@ -86,6 +164,8 @@ function toProduct(c: RawCard, d?: RawDetail): Product {
   const card = photo(c.image, c.name);
   const images = gallery.length ? gallery : card ? [card] : [NO_PHOTO];
   const description = d?.description ?? "";
+  const variants = mapVariants(d?.variants);
+  const finishes = d?.finishes?.map(mapFinish).filter((f): f is Finish => !!f);
   return {
     id: c.id,
     slug: c.slug,
@@ -98,6 +178,12 @@ function toProduct(c: RawCard, d?: RawDetail): Product {
     details: (d?.specs ?? []).map(specLine).filter((x): x is string => !!x),
     prices: pricesOf(c.price),
     priced: (c.price?.amount ?? 0) > 0,
+    sizes: variants
+      ? Array.from(new Set(variants.map((v) => v.size)))
+      : undefined,
+    finishes,
+    variants,
+    materialSpecs: mapMaterialSpecs(d?.materialSpecs),
     images,
   };
 }

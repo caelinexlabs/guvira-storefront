@@ -2,11 +2,11 @@
 
 import clsx from "clsx";
 import Image from "next/image";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { checkDelivery, type DeliveryCheck } from "@/app/delivery/actions";
 import { COUNTRIES } from "@/lib/checkout/countries";
-import type { Product } from "@/lib/commerce/types";
+import type { Finish, Product } from "@/lib/commerce/types";
 import { promiseIcon } from "@/lib/promise-icons";
 import { useShop } from "@/lib/store/shop";
 import { Icon } from "./icons";
@@ -14,13 +14,41 @@ import { Price } from "./price";
 import { useShopConfig } from "./shop-config";
 import { PillButton } from "./ui";
 
+const FINISH_LABELS: Record<Finish, string> = {
+  gold: "Gold",
+  "rose-gold": "Rose Gold",
+  rhodium: "Rhodium",
+};
+
+// Finish swatch colors derived from the brand gold tone, kept quiet so the
+// product images and selections carry the visual weight.
+const FINISH_SWATCHES: Record<Finish, string> = {
+  gold: "rgb(var(--gold-rgb) / 0.15)",
+  "rose-gold": "rgb(var(--gold-rgb) / 0.12)",
+  rhodium: "rgb(var(--ink-rgb) / 0.15)",
+};
+
 /**
  * Thumbnails down the left, the chosen photo on the right. The photo zooms
  * where the pointer is on a mouse; on touch it swipes to the next photo.
+ * When a finish is selected, shows finish-specific images if available.
  */
-export function ProductGallery({ product }: { product: Product }) {
+export function ProductGallery({
+  product,
+  selectedFinish,
+}: {
+  product: Product;
+  selectedFinish?: Finish;
+}) {
   const [active, setActive] = useState(0);
-  const count = product.images.length;
+  const images = useMemo(() => {
+    if (selectedFinish && product.variants) {
+      const variant = product.variants.find((v) => v.finish === selectedFinish);
+      if (variant?.images?.length) return variant.images;
+    }
+    return product.images;
+  }, [product, selectedFinish]);
+  const count = images.length;
   const thumbs = useRef<HTMLDivElement>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
@@ -37,13 +65,17 @@ export function ProductGallery({ product }: { product: Product }) {
   return (
     <div className="gallery">
       <div className="thumbs" ref={thumbs}>
-        {product.images.map((im, i) => (
+        {images.map((im, i) => (
           <button
             key={im.src}
             type="button"
             className={clsx("thumb", i === active && "on")}
             aria-label={`Show photo ${i + 1} of ${count}`}
             aria-current={i === active || undefined}
+            style={{
+              width: `calc(88px + var(--space-2))`,
+              height: `calc(110px + var(--space-2))`,
+            }}
             onClick={() => show(i)}
           >
             <Image
@@ -89,12 +121,7 @@ export function ProductGallery({ product }: { product: Product }) {
             show(active + (dx < 0 ? 1 : -1));
         }}
       >
-        {product.flag && (
-          <div className="tags">
-            <span>{product.flag}</span>
-          </div>
-        )}
-        {product.images.map((im, i) => (
+        {images.map((im, i) => (
           <Image
             key={im.src}
             src={im.src}
@@ -107,6 +134,11 @@ export function ProductGallery({ product }: { product: Product }) {
             style={{ objectPosition: im.position }}
           />
         ))}
+        {product.flag && (
+          <p className="flag" aria-live="polite">
+            {product.flag}
+          </p>
+        )}
         <figcaption className="count" aria-live="polite">
           {active + 1} / {count}
         </figcaption>
@@ -115,7 +147,7 @@ export function ProductGallery({ product }: { product: Product }) {
   );
 }
 
-/** Size, add to bag, wishlist and the delivery check, plus the sticky bar on phones. */
+/** Size, finish, add to bag, wishlist and the delivery check, plus the sticky bar on phones. */
 export function BuyBox({ product }: { product: Product }) {
   const add = useShop((s) => s.add);
   const openBag = useShop((s) => s.openBag);
@@ -123,6 +155,9 @@ export function BuyBox({ product }: { product: Product }) {
   const wished = useShop((s) => s.wishlist.includes(product.id));
   const [size, setSize] = useState(
     product.sizes?.[Math.min(1, product.sizes.length - 1)],
+  );
+  const [finish, setFinish] = useState<Finish | undefined>(
+    product.finishes?.[0],
   );
   const [added, setAdded] = useState(false);
   const currency = useShop((s) => s.currency);
@@ -136,6 +171,23 @@ export function BuyBox({ product }: { product: Product }) {
   const [sticky, setSticky] = useState(false);
   const mainAdd = useRef<HTMLButtonElement>(null);
 
+  // Find the selected variant for pricing & inventory
+  const selectedVariant = useMemo(() => {
+    if (!product.variants || !size || !finish) return null;
+    return (
+      product.variants.find((v) => v.size === size && v.finish === finish) ??
+      null
+    );
+  }, [product.variants, size, finish]);
+
+  // Use variant prices if available, fallback to product prices
+  const displayPrices = selectedVariant?.priced
+    ? selectedVariant.prices
+    : product.prices;
+  const isPriced = selectedVariant?.priced ?? product.priced;
+  const inventory = selectedVariant?.inventory ?? 0;
+  const isOutOfStock = product.variants ? inventory <= 0 : !isPriced;
+
   useEffect(() => {
     const el = mainAdd.current;
     if (!el) return;
@@ -147,14 +199,16 @@ export function BuyBox({ product }: { product: Product }) {
   }, []);
 
   const addToBag = () => {
+    if (isOutOfStock) return;
     add({
-      id: product.id,
+      id: selectedVariant?.id ?? product.id,
       slug: product.slug,
       name: product.name,
       line: product.line,
-      image: product.images[0],
-      prices: product.prices,
+      image: selectedVariant?.images?.[0] ?? product.images[0],
+      prices: displayPrices,
       size,
+      finish,
     });
     setAdded(true);
     setTimeout(() => setAdded(false), 1600);
@@ -166,29 +220,98 @@ export function BuyBox({ product }: { product: Product }) {
   return (
     <>
       <div className="price-row">
-        <Price prices={product.prices} className="price" />
+        <Price prices={displayPrices} className="price" />
       </div>
+      {product.finishes && product.finishes.length > 1 && (
+        <fieldset className="opt" id="finish" aria-label="Finish selection">
+          <legend className="opt-head">Finish</legend>
+          <div
+            className="finishes"
+            style={{
+              gap: `--space-2`,
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(60px, 1fr))",
+            }}
+          >
+            {product.finishes.map((f) => (
+              <label key={f} style={{ flex: "1 0 calc(33% - var(--space-2))" }}>
+                <input
+                  type="radio"
+                  name="finish"
+                  value={f}
+                  checked={finish === f}
+                  onChange={() => setFinish(f)}
+                  disabled={product.variants?.some(
+                    (v) => v.finish === f && v.inventory <= 0,
+                  )}
+                  style={{
+                    position: "absolute",
+                    opacity: 0,
+                    pointerEvents: "none",
+                  }}
+                />
+                <span
+                  className="finish-swatch"
+                  style={{
+                    backgroundColor: FINISH_SWATCHES[f],
+                    borderColor: finish === f ? "currentColor" : "transparent",
+                    width: "calc(33% - var(--space-2))",
+                    height: `--space-16`,
+                  }}
+                >
+                  <span className="finish-label">{FINISH_LABELS[f]}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
       {product.sizes && (
-        <fieldset className="opt" id="size">
+        <fieldset className="opt" id="size" aria-label="Size selection">
           <legend className="opt-head">
             Ring size{" "}
-            {sizeGuide.enabled && <a href="#size-guide">Size guide</a>}
+            {sizeGuide.enabled && (
+              <a href="#size-guide" style={{ fontSize: `--text-sm` }}>
+                Size guide
+              </a>
+            )}
           </legend>
-          <div className="sizes">
+          <div
+            className="sizes"
+            style={{
+              gap: `--space-2`,
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(44px, 1fr))",
+            }}
+          >
             {product.sizes.map((s) => (
-              <label key={s}>
+              <label key={s} style={{ flex: "1 0 calc(20% - var(--space-2))" }}>
                 <input
                   type="radio"
                   name="size"
                   value={s}
                   checked={size === s}
                   onChange={() => setSize(s)}
+                  disabled={product.variants?.some(
+                    (v) =>
+                      v.size === s && v.finish === finish && v.inventory <= 0,
+                  )}
+                  style={{
+                    position: "absolute",
+                    opacity: 0,
+                    pointerEvents: "none",
+                  }}
                 />
                 <span>{s}</span>
               </label>
             ))}
           </div>
         </fieldset>
+      )}
+      {isOutOfStock && (
+        <p className="stock-out" aria-live="polite">
+          Out of stock
+        </p>
       )}
       <div className="cta">
         <PillButton
@@ -197,10 +320,14 @@ export function BuyBox({ product }: { product: Product }) {
           ref={mainAdd}
           type="button"
           data-state={added ? "added" : undefined}
-          disabled={!product.priced}
+          disabled={!isPriced || isOutOfStock}
           onClick={addToBag}
         >
-          {added && product.priced ? "Added to bag" : "Add to bag"}
+          {added && isPriced
+            ? "Added to bag"
+            : isOutOfStock
+              ? "Out of stock"
+              : "Add to your bag"}
         </PillButton>
         {wishlist && (
           <button
@@ -293,21 +420,26 @@ export function BuyBox({ product }: { product: Product }) {
           className={`sticky-buy${sticky ? " on" : ""}`}
           aria-hidden={!sticky}
         >
-          <Image src={product.images[0].src} alt="" width={44} height={44} />
+          <Image
+            src={selectedVariant?.images?.[0]?.src ?? product.images[0].src}
+            alt=""
+            width={44}
+            height={44}
+          />
           <div>
             <b>{product.name}</b>
             <span>
-              <Price prices={product.prices} />
+              <Price prices={displayPrices} />
             </span>
           </div>
           <PillButton
             tone="dark"
             type="button"
             tabIndex={sticky ? 0 : -1}
-            disabled={!product.priced}
+            disabled={!isPriced || isOutOfStock}
             onClick={addToBag}
           >
-            Add to bag
+            {isOutOfStock ? "Out of stock" : "Add to bag"}
           </PillButton>
         </div>
       )}
