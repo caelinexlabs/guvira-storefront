@@ -7,6 +7,10 @@ export type CartLine = {
   productId: string;
   name: string;
   variantName: string | null;
+  /** The finish of the variant (gold, rose-gold, rhodium). */
+  finish: string | null;
+  /** The size of the variant. */
+  size: string | null;
   imageUrl: string | null;
   quantity: number;
   unitPrice: number | null;
@@ -58,15 +62,17 @@ export const createCart = (): Promise<StorefrontResult<Created>> =>
 export const getCart = (token: string): Promise<StorefrontResult<Cart>> =>
   storefront<Cart>(path(token));
 
-/** Sets how many of a product are in the cart; 0 removes it. */
+/** Sets how many of a product variant are in the cart; 0 removes it. */
 export const putCartLine = (
   token: string,
   productId: string,
   quantity: number,
+  size?: string | null,
+  finish?: string | null,
 ): Promise<StorefrontResult<Cart>> =>
   storefront<Cart>(path(token, "/lines"), {
     method: "PUT",
-    body: JSON.stringify({ productId, quantity }),
+    body: JSON.stringify({ productId, quantity, size, finish }),
   });
 
 export type CheckoutBody = {
@@ -97,4 +103,41 @@ export const checkoutCart = (
     method: "POST",
     headers: { "idempotency-key": idempotencyKey },
     body: JSON.stringify(body),
+  });
+
+/** Keeps the shopper's email on the cart, so a reminder can reach them. "" removes it. */
+export const putCartEmail = (
+  token: string,
+  email: string,
+): Promise<StorefrontResult<Cart>> =>
+  storefront<Cart>(path(token, "/email"), {
+    method: "PUT",
+    body: JSON.stringify({ email }),
+  });
+
+/**
+ * Opens the cart a reminder email linked to. The secret works once. The answer
+ * carries a new cart token, and the old one stops working.
+ */
+export const recoverCart = (
+  secret: string,
+): Promise<StorefrontResult<Created>> =>
+  storefront<Created>("/carts/recover", {
+    method: "POST",
+    body: JSON.stringify({ token: secret }),
+  });
+
+/**
+ * After sign-in: joins the cart this browser holds to the one the shopper left
+ * on their account, and answers with the joined cart and its token. Both are
+ * null when there is nothing to join.
+ */
+export const claimCart = (
+  shopperToken: string,
+  cartToken?: string,
+): Promise<StorefrontResult<{ token: string | null; cart: Cart | null }>> =>
+  storefront("/shopper/cart/claim", {
+    method: "POST",
+    headers: { "x-shopper-token": shopperToken },
+    body: JSON.stringify(cartToken ? { cartToken } : {}),
   });

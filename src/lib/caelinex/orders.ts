@@ -2,20 +2,59 @@ import "server-only";
 import { type StorefrontResult, storefront } from "./storefront";
 
 export type OrderEvent = {
-  kind: "PLACED" | "PAID" | "SHIPPED" | "CANCELLED" | "REFUNDED";
+  kind:
+    | "PLACED"
+    | "PAID"
+    | "PACKED"
+    | "SHIPPED"
+    | "OUT_FOR_DELIVERY"
+    | "DELIVERED"
+    | "CANCELLED"
+    | "REFUNDED";
   message: string;
   at: string;
 };
+
+/** The furthest step every parcel of an order has reached. */
+export type FulfilmentStage =
+  | "PACKED"
+  | "SHIPPED"
+  | "OUT_FOR_DELIVERY"
+  | "DELIVERED";
 
 export type Shipment = {
   carrier: string | null;
   trackingNumber: string | null;
   trackingUrl: string | null;
   shippedAt: string | null;
-  items: { name: string; variantName: string | null; quantity: number }[];
+  /** When the carrier expects to deliver; sent once Caelinex has it. */
+  expectedDeliveryAt?: string | null;
+  deliveredAt?: string | null;
+  /** Where this parcel is; sent once Caelinex tracks each step. */
+  status?: FulfilmentStage;
+  packedAt?: string | null;
+  outForDeliveryAt?: string | null;
+  /** What the carrier reported, oldest first. */
+  events?: {
+    status: string;
+    message: string | null;
+    location: string | null;
+    occurredAt: string;
+  }[];
+  items: {
+    name: string;
+    variantName: string | null;
+    quantity: number;
+    slug?: string | null;
+  }[];
 };
 
 export type OrderLine = {
+  productId?: string;
+  /** What a return refers to. */
+  id?: string;
+  /** The piece's page, once Caelinex sends it. */
+  slug?: string | null;
   name: string;
   variantName: string | null;
   imageUrl: string | null;
@@ -44,6 +83,26 @@ export type Order = {
   shippingName: string | null;
   taxTotal: number;
   total: number;
+  /** Sent once Caelinex tracks delivery; until then an order ends at "shipped". */
+  deliveredAt?: string | null;
+  /** Null until something is packed. Sent once Caelinex tracks each step. */
+  fulfilmentStage?: FulfilmentStage | null;
+  packedAt?: string | null;
+  shippedAt?: string | null;
+  outForDeliveryAt?: string | null;
+  cancelledAt?: string | null;
+  /** "Cancelled by the shop", "Payment was not completed" or "Refunded in full"; null on older orders. */
+  cancelReason?: string | null;
+  refundStatus?: "NONE" | "PENDING" | "PARTIAL" | "REFUNDED";
+  refundedAmount?: number | null;
+  /** For an online order still waiting to be paid; null once paid, or for cash on delivery. */
+  payment?: {
+    provider: string;
+    keyId: string;
+    razorpayOrderId: string;
+    amount: number;
+    currency: string;
+  } | null;
 };
 
 /**
@@ -76,4 +135,10 @@ export const confirmRazorpayPayment = (
   storefront<Order>(`/orders/${encodeURIComponent(orderToken)}/payment`, {
     method: "POST",
     body: JSON.stringify(payment),
+  });
+
+/** Cancel an online order that is still unpaid, freeing its stock. Safe to repeat. */
+export const cancelOrder = (token: string): Promise<StorefrontResult<Order>> =>
+  storefront<Order>(`/orders/${encodeURIComponent(token)}/cancel`, {
+    method: "POST",
   });
